@@ -33,7 +33,7 @@ export default {
   data() {
     return {
       voicePlayer: null, playingVoice: null,
-      mediaTypes, tabs, characters: [], query: '', filters: [], missingVoiceOnly: false, coverPreview: '', cardPreviews: {},
+      mediaTypes, tabs, characters: [], query: '', selectedTag: '', missingVoiceOnly: false, coverPreview: '', cardPreviews: {},
       selecting: false, selectedIds: new Set(),
       active: null, activeTab: 'overview', galleryFile: '', creating: false, busy: false,
       form: null, overviewDraft: {}, storyDraft: null, promptDraft: null, error: '', pageError: '', ready: false, refreshRevision: 0, openRevision: 0,
@@ -52,7 +52,7 @@ export default {
     visibleCharacters() {
       const query = this.query.trim().toLowerCase()
       return this.characters.filter(character => (!this.missingVoiceOnly || !character.media.voice)
-        && this.filters.every(tag => character.tags.includes(tag))
+        && (!this.selectedTag || character.tags.includes(this.selectedTag))
         && [character.name, ...character.tags].some(value => value.toLowerCase().includes(query)))
     },
     selectedCharacters() {
@@ -141,7 +141,7 @@ export default {
         if (revision !== this.refreshRevision) return
         this.characters = characters
         this.selectedIds = new Set(characters.filter(character => this.selectedIds.has(character.id)).map(character => character.id))
-        this.filters = this.filters.filter(tag => this.tags.includes(tag))
+        if (this.selectedTag && !this.tags.includes(this.selectedTag)) this.selectedTag = ''
         this.ready = true
         this.pageError = ''
       } catch (error) {
@@ -197,9 +197,6 @@ export default {
       } finally {
         this.busy = false
       }
-    },
-    toggleTag(tag) {
-      this.filters = this.filters.includes(tag) ? this.filters.filter(value => value !== tag) : [...this.filters, tag]
     },
     setCoverPreview(preview) {
       this.coverPreview = preview
@@ -266,7 +263,10 @@ export default {
       }
     },
     async saveOverview() {
-      if (Object.keys(this.overviewDraft).length && await this.save(this.overviewDraft)) this.overviewDraft = {}
+      if (this.busy) return
+      if (!Object.keys(this.overviewDraft).length || await this.save(this.overviewDraft)) {
+        this.$refs.detail.close()
+      }
     },
     async saveStory() {
       if (this.storyDraft !== null && await this.save({ story: this.storyDraft })) this.storyDraft = null
@@ -370,9 +370,9 @@ export default {
             </ElDropdown>
           </div>
         </div>
-        <div class="filter-list" :aria-label="$t('按标签筛选')">
-          <button class="tag" :class="{ chosen: !filters.length }" @click="filters = []">{{ $t('全部') }}</button>
-          <button v-for="tag in tags" :key="tag" class="tag" :class="{ chosen: filters.includes(tag) }" :aria-pressed="filters.includes(tag)" @click="toggleTag(tag)">{{ tag }}</button>
+        <div class="filter-list" role="group" :aria-label="$t('按标签筛选')">
+          <button class="tag" :class="{ chosen: !selectedTag }" :aria-pressed="!selectedTag" @click="selectedTag = ''">{{ $t('全部') }}</button>
+          <button v-for="tag in tags" :key="tag" class="tag" :class="{ chosen: selectedTag === tag }" :aria-pressed="selectedTag === tag" @click="selectedTag = tag">{{ tag }}</button>
         </div>
       </div>
       <p v-if="pageError" class="error" role="alert">{{ pageError }}</p>
@@ -402,7 +402,7 @@ export default {
           </div>
           <div class="card-info">
             <button class="character-name" @click="open(character)">{{ character.name }}</button>
-            <div class="card-tags"><button v-for="tag in character.tags" :key="tag" class="tag compact" @click="toggleTag(tag)">{{ tag }}</button></div>
+            <div class="card-tags"><button v-for="tag in character.tags" :key="tag" class="tag compact" @click="selectedTag = tag">{{ tag }}</button></div>
             <div class="indicators">
               <span v-for="slot in mediaTypes" :key="slot.key" class="indicator"
                 :title="character.media[slot.key] ? $t('已配置') : $t('待补充')">

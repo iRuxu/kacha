@@ -302,7 +302,10 @@ export default {
       }
     },
     async saveOverview() {
-      if (Object.keys(this.overviewDraft).length && await this.save(this.overviewDraft)) this.overviewDraft = {}
+      if (this.busy) return
+      if (!Object.keys(this.overviewDraft).length || await this.save(this.overviewDraft)) {
+        this.$refs.detail.close()
+      }
     },
     async saveStory() {
       if (this.storyDraft !== null && await this.save({ story: this.storyDraft })) this.storyDraft = null
