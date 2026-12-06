@@ -2,15 +2,21 @@
 import { rememberWork } from '@/service/resume.js'
 import { ElOption, ElSelect } from 'element-plus'
 import StoryboardDocument from '@/components/StoryboardDocument.vue'
-import { FileText, X } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, FileText, X } from 'lucide-vue-next'
 
 export default {
-  components: { FileText, StoryboardDocument, ElOption, ElSelect, X },
+  components: { ChevronLeft, ChevronRight, FileText, StoryboardDocument, ElOption, ElSelect, X },
   data() {
     return { revision: 0, restorePending: true, episodes: [], selected: '', loading: true, error: false, preview: null }
   },
   computed: {
     episode() { return this.episodes.find(e => e.name === this.selected) },
+    previewImages() {
+      return (this.episode?.scenes ?? [])
+        .flatMap(scene => scene.groups.flatMap(group => group.media))
+        .filter(media => !media.video)
+    },
+    previewIndex() { return this.previewImages.indexOf(this.preview) },
   },
   async mounted() {
     import.meta.hot?.on('workbench:storyboard:changed', this.refresh)
@@ -40,7 +46,7 @@ export default {
         this.selected = (this.episodes.find(e => e.name === (this.selected || this.$route.query.episode)) || this.episodes.find(e => /^\d/.test(e.name) && e.scenes.length) || this.episodes[0])?.name || ''
         if (this.preview) {
           const key = this.preview.url.split('&modified=')[0]
-          this.preview = this.episode?.scenes.flatMap(scene => scene.groups.flatMap(group => group.media))
+          this.preview = this.previewImages
             .find(media => media.url.split('&modified=')[0] === key) || null
           if (!this.preview) this.$refs.viewer.close()
         }
@@ -57,6 +63,11 @@ export default {
     },
     title(name) { return name === 'opening' ? this.$t('片头') : name === 'ending' ? this.$t('片尾') : name },
     open(media) { this.preview = media; this.$refs.viewer.showModal() },
+    stepPreview(offset) {
+      if (this.previewIndex < 0) return
+      const image = this.previewImages[this.previewIndex + offset]
+      if (image) this.preview = image
+    },
   },
 }
 </script>
@@ -95,8 +106,28 @@ export default {
       </div>
     </div>
     <StoryboardDocument ref="documentEditor" />
-    <dialog ref="viewer" @close="preview = null" @click.self="$refs.viewer.close()">
-      <template v-if="preview"><header>{{ preview.name }}<button :aria-label="$t('关闭')" @click="$refs.viewer.close()"><X :size="18" /></button></header><img :src="preview.url" :alt="preview.name" /></template>
+    <dialog ref="viewer" aria-labelledby="storyboard-preview-title" @close="preview = null"
+      @click.self="$refs.viewer.close()" @keydown.left.prevent="stepPreview(-1)" @keydown.right.prevent="stepPreview(1)">
+      <template v-if="preview">
+        <header>
+          <span id="storyboard-preview-title" aria-live="polite">{{ preview.name }}</span>
+          <button :aria-label="$t('关闭')" @click="$refs.viewer.close()"><X :size="18" /></button>
+        </header>
+        <div class="preview-image">
+          <img :src="preview.url" :alt="preview.name" />
+          <template v-if="previewImages.length > 1">
+            <button class="preview-arrow preview-arrow-prev" :aria-label="$t('上一张')"
+              :aria-disabled="previewIndex <= 0" :tabindex="previewIndex <= 0 ? -1 : 0" @click="stepPreview(-1)">
+              <ChevronLeft :size="24" aria-hidden="true" />
+            </button>
+            <button class="preview-arrow preview-arrow-next" :aria-label="$t('下一张')"
+              :aria-disabled="previewIndex >= previewImages.length - 1"
+              :tabindex="previewIndex >= previewImages.length - 1 ? -1 : 0" @click="stepPreview(1)">
+              <ChevronRight :size="24" aria-hidden="true" />
+            </button>
+          </template>
+        </div>
+      </template>
     </dialog>
   </section>
 </template>
@@ -123,4 +154,11 @@ h1,h2,h3{margin:0}h1{font-size:20px}h2{font-size:18px;margin-bottom:16px}h3{font
 dialog button { display:grid; place-items:center; padding:8px; background:white; border:0; border-radius:8px; color:var(--muted) }
 .board-strip article button{display:block;width:100%;border:0;padding:0;cursor:zoom-in}.board-strip img,.board-strip video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#151821}.board-strip footer{padding:8px 10px;font-size:12px}.board-strip b{color:var(--accent);margin-right:6px}
 dialog{border:0;border-radius:12px;padding:12px;max-width:92vw}dialog::backdrop{background:#121726ba}dialog header{justify-content:space-between;margin-bottom:8px}dialog img{display:block;max-width:86vw;max-height:78vh}
+.preview-image { position:relative }
+dialog .preview-arrow { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:44px; background:#121726ba; color:white }
+.preview-arrow-prev { left:12px }
+.preview-arrow-next { right:12px }
+dialog .preview-arrow[aria-disabled="true"] { opacity:.4; cursor:default }
+dialog .preview-arrow:hover:not([aria-disabled="true"]) { background:var(--accent) }
+.preview-arrow:focus-visible { outline:2px solid white; outline-offset:2px }
 </style>
