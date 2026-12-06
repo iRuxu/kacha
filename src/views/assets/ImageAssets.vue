@@ -19,7 +19,7 @@ export default {
   props: { kind: { type: String, default: 'scenes' } },
   data() {
     return {
-      scenes: [], tagFilters: [], query: '', createTags: [], overviewDraft: {}, scene: null, tab: 'cover', category: '', selectedId: '',
+      scenes: [], selectedTag: '', query: '', createTags: [], overviewDraft: {}, scene: null, tab: 'cover', category: '', selectedId: '',
       imageForm: null, storyDraft: null, promptDraft: null, create: false, name: '',
       selecting: false, selectedIds: new Set(),
       busy: false, error: '', pageError: '', revision: 0,
@@ -48,7 +48,7 @@ export default {
       const query = this.query.trim().toLowerCase()
       return this.scenes.filter(scene => {
         const tags = scene.tags || []
-        return this.tagFilters.every(tag => tags.includes(tag))
+        return (!this.selectedTag || tags.includes(this.selectedTag))
           && [scene.name, ...tags, ...scene.groupPath].some(value => value.toLowerCase().includes(query))
       })
     },
@@ -124,11 +124,6 @@ export default {
       }
       return this.open(item)
     },
-    toggleTag(tag) {
-      this.tagFilters = this.tagFilters.includes(tag)
-        ? this.tagFilters.filter(value => value !== tag)
-        : [...this.tagFilters, tag]
-    },
     async refreshAssets() {
       await this.refresh()
       const scene = this.scene
@@ -150,7 +145,7 @@ export default {
         if (revision !== this.revision) return
         this.scenes = scenes
         this.selectedIds = new Set(scenes.filter(item => this.selectedIds.has(item.id)).map(item => item.id))
-        this.tagFilters = this.tagFilters.filter(tag => this.availableTags.includes(tag))
+        if (this.selectedTag && !this.availableTags.includes(this.selectedTag)) this.selectedTag = ''
         this.pageError = ''
       } catch (cause) {
         if (revision === this.revision) this.pageError = cause.message
@@ -351,9 +346,9 @@ export default {
         </div>
       </div>
       <div v-if="availableTags.length" class="filter-list" :aria-label="$t('按标签筛选')">
-        <button class="tag" :class="{ chosen: !tagFilters.length }" :aria-pressed="!tagFilters.length" @click="tagFilters = []">{{ $t('全部') }}</button>
-        <button v-for="tag in availableTags" :key="tag" class="tag" :class="{ chosen: tagFilters.includes(tag) }"
-          :aria-pressed="tagFilters.includes(tag)" @click="toggleTag(tag)">{{ tag }}</button>
+        <button class="tag" :class="{ chosen: !selectedTag }" :aria-pressed="!selectedTag" @click="selectedTag = ''">{{ $t('全部') }}</button>
+        <button v-for="tag in availableTags" :key="tag" class="tag" :class="{ chosen: selectedTag === tag }"
+          :aria-pressed="selectedTag === tag" @click="selectedTag = tag">{{ tag }}</button>
       </div>
     </div>
     <p v-if="pageError" class="error" role="alert">{{ pageError }}</p>
@@ -372,8 +367,8 @@ export default {
         <div class="scene-card-info">
           <button class="character-name" :disabled="busy" @click="openOrSelect(item)">{{ item.name }}</button>
           <div v-if="item.tags?.length" class="card-tags image-card-tags">
-            <button v-for="tag in item.tags" :key="tag" class="tag compact" :aria-pressed="tagFilters.includes(tag)"
-              :class="{ chosen: tagFilters.includes(tag) }" @click="toggleTag(tag)">{{ tag }}</button>
+            <button v-for="tag in item.tags" :key="tag" class="tag compact" :aria-pressed="selectedTag === tag"
+              :class="{ chosen: selectedTag === tag }" @click="selectedTag = tag">{{ tag }}</button>
           </div>
           <p v-else-if="!isProp && item.groupPath.length" class="asset-group-path">{{ item.groupPath.join(' / ') }}</p>
           <small>{{ $t('{count} 张图', { count: item.count }) }}<span v-if="item.cover?.status === 'candidate'"> · {{ $t('候选封面') }}</span></small>

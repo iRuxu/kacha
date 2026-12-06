@@ -13,7 +13,7 @@ const categories = { music: '音乐', effect: '音效', dialogue: '台词' }
 export default {
   components: { AssetDeleteButton, AssetTagInput, AudioLines, ElInput, ElOption, ElSelect, ElUpload, Plus, Search, Upload, X },
   data() {
-    return { categories, assets: [], query: '', filter: '', tagFilters: [], overview: null, create: null, active: null, busy: false, error: '', durations: {} }
+    return { categories, assets: [], query: '', filter: '', selectedTag: '', overview: null, create: null, active: null, busy: false, error: '', durations: {} }
   },
   computed: {
     typedAssets() {
@@ -24,14 +24,14 @@ export default {
     },
     visibleAssets() {
       const query = this.query.trim().toLowerCase()
-      return this.typedAssets.filter(asset => this.tagFilters.every(tag => asset.tags?.includes(tag))
+      return this.typedAssets.filter(asset => (!this.selectedTag || asset.tags?.includes(this.selectedTag))
         && [asset.name, ...asset.groupPath, ...(asset.tags || []), ...asset.categories.flatMap(category => [categories[category], this.$t(categories[category])])]
           .some(value => value?.toLowerCase().includes(query)))
     },
   },
   watch: {
     availableTags(tags) {
-      this.tagFilters = this.tagFilters.filter(tag => tags.includes(tag))
+      if (this.selectedTag && !tags.includes(this.selectedTag)) this.selectedTag = ''
     },
   },
   beforeRouteLeave() {
@@ -45,11 +45,6 @@ export default {
     import.meta.hot?.off('workbench:audio:changed', this.refresh)
   },
   methods: {
-    toggleTag(tag) {
-      this.tagFilters = this.tagFilters.includes(tag)
-        ? this.tagFilters.filter(value => value !== tag)
-        : [...this.tagFilters, tag]
-    },
     async submitOverview(method, data) {
       if (this.busy || !this.active) return
       this.busy = true
@@ -88,7 +83,7 @@ export default {
         this.$refs.create.close()
         this.query = ''
         this.filter = ''
-        this.tagFilters = []
+        this.selectedTag = ''
         await this.refresh()
       } catch (cause) {
         this.error = cause.message
@@ -184,9 +179,9 @@ export default {
       </div>
       <div class="filter-list" role="group" :aria-label="$t('音频标签')">
         <span class="filter-label">{{ $t('标签') }}</span>
-        <button class="tag" :class="{ chosen: !tagFilters.length }" :aria-pressed="!tagFilters.length" @click="tagFilters = []">{{ $t('全部') }}</button>
-        <button v-for="tag in availableTags" :key="tag" class="tag" :class="{ chosen: tagFilters.includes(tag) }"
-          :aria-pressed="tagFilters.includes(tag)" @click="toggleTag(tag)">{{ tag }}</button>
+        <button class="tag" :class="{ chosen: !selectedTag }" :aria-pressed="!selectedTag" @click="selectedTag = ''">{{ $t('全部') }}</button>
+        <button v-for="tag in availableTags" :key="tag" class="tag" :class="{ chosen: selectedTag === tag }"
+          :aria-pressed="selectedTag === tag" @click="selectedTag = tag">{{ tag }}</button>
       </div>
     </div>
     <p v-if="error && !active && !create" class="error" role="alert">{{ error }}</p>
